@@ -51,6 +51,10 @@ h1{font-size:22px;font-weight:500;margin-bottom:4px;}
 .metric{background:var(--bg-secondary);border-radius:var(--r-md);padding:7px 10px;min-width:0;}
 .metric div:first-child{font-size:11px;color:var(--text-secondary);}.metric div:last-child{font-size:12.5px;font-weight:500;font-family:monospace;overflow:hidden;text-overflow:ellipsis;}
 pre.hex{font-size:11px;line-height:1.45;overflow:auto;max-height:230px;background:var(--bg-secondary);border-radius:var(--r-md);padding:8px;margin:10px 0;}
+.seqv{margin:10px 0;max-height:280px;overflow:auto;font-size:12px;}
+.seqv table{width:100%;border-collapse:collapse;}
+.seqv th{text-align:left;color:var(--text-secondary);font-weight:500;padding:2px 4px;}
+.seqv td{padding:3px 4px;border-top:.5px solid var(--border-t);}
 .stage{border-radius:var(--r-md);overflow:auto;display:flex;align-items:center;justify-content:center;min-height:260px;background:linear-gradient(45deg,rgba(128,128,128,.25) 25%,transparent 25%),linear-gradient(-45deg,rgba(128,128,128,.25) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,rgba(128,128,128,.25) 75%),linear-gradient(-45deg,transparent 75%,rgba(128,128,128,.25) 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;}
 .stage canvas{image-rendering:pixelated;display:block;max-width:none;}
 input[type=range]{width:100%;accent-color:var(--accent);}
@@ -59,7 +63,7 @@ input[type=range]{width:100%;accent-color:var(--accent);}
 </head>
 <body>
 <div class="wrap">
-<h1>AAI Sprite Tool</h1>
+<h1>AAI Sprite Tool(mostly 2 for now)</h1>
 <p class="sub">Open an Ace Attorney Investigations 1 or 2 <code>.nds</code> ROM, browse its file system like Tinke, drill into archives, and view Nitro sprites (NCLR / NCGR / NCER / NANR) with animations. Everything runs locally in your browser.</p>
 
 <div class="card">
@@ -78,7 +82,7 @@ input[type=range]{width:100%;accent-color:var(--accent);}
   <div class="opts" style="margin-top:0"><label>Filter<input class="inp" id="flt" placeholder="name, #index or type (NCER…)"></label>
   <label class="chk"><input type="checkbox" id="onlyspr"> Sprite-related only</label></div>
   <div class="split"><div class="list" id="list"></div>
-  <div><div class="meta" id="info"></div><div class="row" id="acts"></div><pre class="hex" id="hex">Select a file.</pre>
+  <div><div class="meta" id="info"></div><div class="row" id="acts"></div><div class="seqv" id="seqv"></div><pre class="hex" id="hex">Select a file.</pre>
   <div class="row"><button class="btn btn-sm" id="hp">◀ Prev</button><button class="btn btn-sm" id="hn">Next ▶</button><span class="sub" style="margin:0" id="hinfo"></span></div></div></div>
 </div></div>
 
@@ -125,7 +129,7 @@ input[type=range]{width:100%;accent-color:var(--accent);}
 </div></div>
 </div>
 
-<p class="foot">Archives: AAI 2 uses (offset, size|0x80000000) pair tables; AAI 1's <code>romfile.bin</code> uses a plain u32 offset table. Entries starting with 0x10/0x11 are LZ10/LZ11-decompressed on the fly. Formats are auto-detected, so any container that matches can be opened by double-click.</p>
+<p class="foot">Archives: AAI 2 uses (offset, size|0x80000000) pair tables; AAI 1's <code>romfile.bin</code> uses a plain u32 offset table. Entries starting with 0x10/0x11 are LZ10/LZ11-decompressed on the fly. Formats are auto-detected, so any container that matches can be opened by double-click. Sequence files <code>com/anmseq_chr.bin</code> and <code>com/bustanmseq_chr.bin</code> are tagged ASEQ/ATIM: select an ASEQ entry to list its records and jump straight to the sprite and animation each one uses.</p>
 </div>
 
 <script>
@@ -223,7 +227,7 @@ function lz(b,max=Infinity){
 }
 // naming follows Missingmew/phoenixtools (extract-edgeworth-romfile.c): NNNN-OOOOOOOO.ext, ext by magic / size
 const MAGIC={RLCN:'NCLR',RGCN:'NCGR',RECN:'NCER',RNAN:'NANR',RCSN:'NSCR',RCMN:'NMCR',NARC:'NARC',BTX0:'NSBTX',BMD0:'NSBMD',BCA0:'NSBCA',BTA0:'NSBTA'};
-const EXT={NSBCA:'.nsbca',NSBMD:'.nsbmd',NSBTX:'.nsbtx',NSBTA:'.nsbta',NANR:'.nanr',NCER:'.ncer',NCGR:'.ncgr',NCLR:'.nclr',NMCR:'.nmcr',NSCR:'.nscr',NARC:'.narc',NULL:'.null',ARC:'.bin',PAL4:'.pal4',PAL8:'.pal8',IMG:'-img.bin',UNK:'-unk.bin'};
+const EXT={NSBCA:'.nsbca',NSBMD:'.nsbmd',NSBTX:'.nsbtx',NSBTA:'.nsbta',NANR:'.nanr',NCER:'.ncer',NCGR:'.ncgr',NCLR:'.nclr',NMCR:'.nmcr',NSCR:'.nscr',NARC:'.narc',NULL:'.null',ARC:'.bin',PAL4:'.pal4',PAL8:'.pal8',IMG:'-img.bin',UNK:'-unk.bin',ASEQ:'.aseq',ATIM:'.atim'};
 const SPR=new Set(['NCLR','NCGR','NCER','NANR','NSCR','PAL4','PAL8','IMG']);
 
 // ---------- containers ----------
@@ -241,6 +245,12 @@ function tagOf(c,e){
   const r=raw(c,e),z=r.length>8?lz(r,32):null,d=z?z.data:r,size=z?z.size:r.length;
   const m=d.length>=4?str(d,0,4):'';let tag=MAGIC[m]||'';
   if(e.auto){if(!r.length)tag='NULL';else if(!tag)tag=size===32?'PAL4':size===512?'PAL8':size%32===0?'IMG':'UNK';}
+  // AAI 2 animation-sequence archives (com/anmseq_chr.bin, com/bustanmseq_chr.bin):
+  // even entries = 24-byte sequence records, odd entries = 12-byte timing tables
+  if(e.auto&&!MAGIC[m]&&size>0&&/anmseq/i.test(c.name)){
+    if(e.idx%2===0&&size>=24&&size%24<=8)tag='ASEQ';
+    else if(e.idx%2===1&&size%12===0)tag='ATIM';
+  }
   if(e.auto&&(tag==='IMG'||tag==='UNK')&&d.length>=4){const T0=dvOf(d).getUint32(0,true);if(T0>=8&&T0<=4096&&T0<size){const full=z?(lz(r)||{}).data:r;if(full&&parseArc(full))tag='ARC';}}
   let pal=false;
   if(e.auto&&size>=32&&size<=512&&size%32===0&&(tag==='PAL4'||tag==='PAL8'||tag==='IMG')){const fd=z?(lz(r)||{}).data:r;if(fd){pal=true;const v=dvOf(fd);for(let i=0;i<fd.length-1&&pal;i+=2)if(v.getUint16(i,true)&0x8000)pal=false;}}
@@ -273,7 +283,7 @@ function renderList(){
     if(only&&!SPR.has(t.tag))return;
     if(f&&!(e.name.toLowerCase().includes(f)||t.tag.toLowerCase()===f||('#'+e.idx)===f))return;
     if(n++>4000)return;
-    h+=`<div class="li${i===selIdx?' on':''}" data-i="${i}"><span class="n">${e.idx}</span><span class="nm" title="${esc(e.name)}">${esc(e.name)}</span><span class="s">${fmtSz(e.len)}</span><span>${t.lz?'<span class="tag">LZ</span>':''}${t.tag?`<span class="tag${SPR.has(t.tag)?' hi':''}">${t.tag}</span>`:''}</span></div>`;
+    h+=`<div class="li${i===selIdx?' on':''}" data-i="${i}"><span class="n">${e.idx}</span><span class="nm" title="${esc(e.name)}">${esc(e.name)}</span><span class="s">${fmtSz(e.len)}</span><span>${t.lz?'<span class="tag">LZ</span>':''}${t.tag?`<span class="tag${SPR.has(t.tag)||t.tag==='ASEQ'?' hi':''}">${t.tag}</span>`:''}</span></div>`;
   });
   $('list').innerHTML=h||'<div class="li">No matches.</div>';
   $('list').querySelectorAll('.li[data-i]').forEach(r=>{r.onclick=()=>select(+r.dataset.i);r.ondblclick=()=>activate(+r.dataset.i);});
@@ -295,6 +305,8 @@ function select(i){
   $('aext').onclick=()=>dl(new Blob([d]),fname(e,t));
   if($('aextr'))$('aextr').onclick=()=>dl(new Blob([raw(c,e)]),fname(e,t)+'.lz');
   for(const id of['ps','gs','cs','as','ns'])$('u_'+id).onclick=()=>useAs(id,i);
+  $('seqv').innerHTML='';
+  if(t.tag==='ASEQ')renderSeq(c,e);else if(t.tag==='ATIM')renderTim(c,e);
   drawHex();
 }
 function fname(e,t){const n=e.name.split('/').pop();return e.name.startsWith('#')?cur().name.replace(/[^\w.-]/g,'_')+'_'+e.idx+'.'+(t.tag?t.tag.toLowerCase():'bin'):n;}
@@ -317,6 +329,46 @@ function activate(i,mode){
     if(pk>=0&&pk!==i){const pd=getData(c,c.ents[pk]);ents.push({idx:ents.length,name:'(parent) '+c.ents[pk].name,off:0,len:pd.length,buf:pd});}
     stack.push(mkContainer(e.name.split('/').pop(),d,ents));selIdx=-1;renderList();
   }else openSprite(c,i);
+}
+
+// ---------- animation sequence files (anmseq_chr.bin / bustanmseq_chr.bin) ----------
+// ASEQ record (24 bytes):
+//  bustanmseq: u16 sprite-archive (bustup.bin), u16 flag, u16 sprite-archive, u16 flag, u16 palette (bustup.bin), u16 flag, ..., byte16/17 = NANR sequence A/B
+//  anmseq:     u16 sprite-archive (mapchar.bin), u16 flag, u16 palette (mapchar.bin), u16 flag, ..., u16 @16 = NANR sequence
+function renderSeq(c,e){
+  const d=getData(c,e),dv=dvOf(d),bust=/bustanmseq/i.test(c.name),n=Math.floor(d.length/24),tgt=bust?'com/bustup.bin':'com/mapchar.bin';
+  let h=`<div class="sub" style="margin:0 0 6px">${n} records → ${tgt}. Each row = sprite archive, palette, animation sequence. Click View to open it in the sprite viewer.</div><table><tr><th>#</th><th>Sprite</th><th>Pal</th><th>${bust?'Seq A / B':'Anim seq'}</th><th></th></tr>`;
+  for(let r=0;r<n;r++){
+    const o=r*24,a=dv.getUint16(o,true),pal=bust?dv.getUint16(o+8,true):dv.getUint16(o+4,true);
+    const s1=bust?d[o+16]:dv.getUint16(o+16,true),s2=bust?d[o+17]:-1;
+    const btn=(s,l)=>`<button class="btn btn-sm" data-a="${a}" data-p="${pal}" data-s="${s}">${l}</button>`;
+    h+=`<tr><td>${r}</td><td>#${a}</td><td>#${pal}</td><td>${bust?s1+' / '+s2:s1}</td><td>${bust?btn(s1,'View A')+' '+btn(s2,'View B'):btn(s1,'View')}</td></tr>`;
+  }
+  $('seqv').innerHTML=h+'</table>';
+  $('seqv').querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>openSeqTarget(tgt,+b.dataset.a,+b.dataset.p,+b.dataset.s));
+}
+function renderTim(c,e){
+  const d=getData(c,e),dv=dvOf(d),n=Math.floor(d.length/12);let s='';
+  for(let r=0;r<n;r++)s+=String(r).padStart(3)+': '+dv.getUint32(r*12,true)+', '+dv.getUint32(r*12+4,true)+', '+dv.getUint32(r*12+8,true)+'\n';
+  $('seqv').innerHTML=`<div class="sub" style="margin:0 0 6px">${n} × 12-byte records (three u32 each; meaning not decoded).</div><pre class="hex" style="max-height:200px">${esc(s)}</pre>`;
+}
+function openSeqTarget(name,a,pal,seq){
+  const root=stack[0],re=root.ents.find(x=>x.name===name);
+  if(!re){setMsg('Could not find '+name+' in the ROM.','err');return;}
+  const rd=getData(root,re),ents1=parseArc(rd);
+  if(!ents1||a>=ents1.length){setMsg(name+' has no entry #'+a,'err');return;}
+  const c1=mkContainer(name.split('/').pop(),rd,ents1),d1=getData(c1,c1.ents[a]),ents2=parseArc(d1);
+  if(!ents2){setMsg(name+' entry #'+a+' is not a sprite archive (it may be a palette or empty).','err');return;}
+  if(pal>=0&&pal<c1.ents.length){const pd=getData(c1,c1.ents[pal]);ents2.push({idx:ents2.length,name:'(palette) #'+pal,off:0,len:pd.length,buf:pd});}
+  const c2=mkContainer(c1.name+' #'+a,d1,ents2);
+  stack=[root,c1,c2];selIdx=-1;renderList();
+  const k=ents2.findIndex(x=>tagOf(c2,x).tag==='NCER'),n=ents2.findIndex(x=>tagOf(c2,x).tag==='NANR');
+  if(k<0){setMsg('No NCER in that archive.','err');return;}
+  openSprite(c2,k);
+  if(n>=0){
+    $('as').value=n;loadSprite();
+    if(S.anim&&$('sq')){const q=Math.max(0,Math.min(seq,S.anim.seqs.length-1));$('sq').value=q;buildList(q);}
+  }
 }
 
 // ---------- Nitro parsers ----------
