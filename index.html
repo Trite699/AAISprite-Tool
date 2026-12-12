@@ -906,6 +906,22 @@ drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));
 drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('dragover');if(e.dataTransfer.files.length)loadFile(e.dataTransfer.files[0]);});
 fin.addEventListener('change',()=>{if(fin.files.length)loadFile(fin.files[0]);fin.value='';});
 requestAnimationFrame(tick);
+// Wide NCGR backgrounds: drop unrelated cells/screen maps and use the palette that follows
+const oldOpenSprite=openSprite;
+openSprite=function(c,i){
+  oldOpenSprite(c,i);
+  const t=tagOf(c,c.ents[i]).tag,g=ent('gs');
+  if(!g||['NSCR','NCER','NANR'].includes(t))return;
+  const d=getData(c,g);if(str(d,0,4)!=='RGCN')return;
+  const w=dvOf(d).getUint16(blocks(d).m.RAHC+10,true); // width in tiles, from the file
+  if(w<=32||w>256)return;
+  for(const id of['cs','as','ns'])$(id).value=-1;
+  $('tw').value='auto';
+  const next=+$('gs').value+1;
+  if(t==='NCGR'&&c.ents[next]&&tagOf(c,c.ents[next]).tag==='NCLR'){$('ps').value=next;$('ap').checked=false;}
+  loadSprite();
+};
+$('cv').style.margin='auto'; // lets you scroll to the left edge of wide images  
 </script>
 </body>
 </html>
