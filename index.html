@@ -624,7 +624,7 @@ function frameCanvas(cell,gi){
   const key=cell+':'+S.bank+':'+(gi??'');if(S.fc.has(key))return S.fc.get(key);
   const g=gi!=null?S.gseq[gi]:S.gfx,cols=S.pal.cols;let c;
   if(cell===-2){c=drawScr();}else if(cell<0&&(g.lin||g.til)){c=linSheet(g);}else if(cell<0){ // tile sheet
-    const W=Math.max(1,+$('tw').value||32),n=Math.max(1,g.data.length/g.tb|0),H=Math.ceil(n/W);
+    const W=Math.max(1,+$('tw').value||(g.tw>0&&g.tw<=256?g.tw:32)),n=Math.max(1,g.data.length/g.tb|0),H=Math.ceil(n/W);
     c=document.createElement('canvas');c.width=W*8;c.height=H*8;
     const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height),bk=Math.max(S.bank,0);
     for(let t=0;t<n;t++)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
