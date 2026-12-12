@@ -417,13 +417,29 @@ function guessRaw(d,bpp,opt){ // pick the layout (scanned width / tiles-per-row 
   }
   return best?best.L:(opt.tiled?{lin:false,tpr:opt.tpr||16,bw:1,bh:1}:{lin:true,w:128});
 }
+function seamGuess(d,bpp,cols,fallback){ // score only the joins between 8x8 tiles, in real colours
+  let best=null;
+  for(const tpr of[8,16,32,4,2])for(const[bw,bh]of[[1,1],[2,2],[4,4],[8,8],[8,4]]){
+    if(tpr%bw)continue;
+    const L={lin:false,tpr,bw,bh},{W,H}=layoutDims(d,bpp,L);if(H<16)continue;
+    const get=layoutGet(d,bpp,L);let s=0,n=0;
+    const add=(a,b)=>{if(!a&&!b)return;n++;const p=cols[a],q=cols[b];
+      s+=a&&b&&p&&q?Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]):765;};
+    for(let y=0;y<H;y++)for(let x=7;x<W-1;x+=8)add(get(x,y),get(x+1,y));
+    for(let y=7;y<H-1;y+=8)for(let x=0;x<W;x++)add(get(x,y),get(x,y+1));
+    if(n>40&&(!best||s/n<best.sc))best={L,sc:s/n};
+  }
+  return best?best.L:fallback;
+}
 function resolveLayout(d,bpp){ // combine the Raw layout / Tiles per row / Tile block controls
   const rl=$('rl').value,tw=$('tw').value,tbk=$('tb').value;
   if(rl==='1')return{lin:true,w:+$('sw').value};
   const opt={tiled:rl==='0'||tw!=='auto'||tbk!=='auto'};
   if(tw!=='auto')opt.tpr=+tw;
   if(tbk!=='auto')opt.blk=tbk.split('x').map(Number);
-  return guessRaw(d,bpp,opt);
+  const L=guessRaw(d,bpp,opt);
+  if(bpp!==8||L.lin||!S.pal||S.pal.cols.length<256||opt.tpr||opt.blk)return L;
+  return seamGuess(d,bpp,S.pal.cols,L);
 }
 function parseGfx(d){
   if(str(d,0,4)!=='RGCN'){
