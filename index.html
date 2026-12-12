@@ -922,6 +922,19 @@ openSprite=function(c,i){
   loadSprite();
 };
 $('cv').style.margin='auto'; // lets you scroll to the left edge of wide images  
+// Custom width box, counted in tiles (1 tile = 8 px)
+const wb=document.createElement('label');
+wb.innerHTML='Custom width (tiles)<input class="inp" type="number" id="cw" min="1" max="256" placeholder="auto" style="width:110px">';
+$('tw').parentNode.after(wb);
+$('cw').onchange=()=>{
+  const n=Math.min(256,Math.max(0,Math.floor(+$('cw').value||0))),tw=$('tw');
+  if(n){
+    if(![...tw.options].some(o=>o.value===String(n)))tw.add(new Option(n,n));
+    tw.value=n;
+    for(const id of['cs','as','ns'])$(id).value=-1; // show the plain sheet
+  }else tw.value='auto';
+  if(S.c)loadSprite();
+};
 </script>
 </body>
 </html>
