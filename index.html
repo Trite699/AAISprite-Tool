@@ -122,10 +122,10 @@ input[type=range]{width:100%;accent-color:var(--accent);}
   <input type="range" id="scrub" min="0" max="0" value="0">
   <div class="meta" id="meta" style="margin-top:10px"></div>
   <div class="row"><button class="btn btn-sm" id="dlf">Download frame PNG</button><button class="btn btn-sm" id="dls">Download strip PNG</button><button class="btn btn-sm" id="dlt">Download tile sheet PNG</button>
-  <label style="font-size:11.5px;color:var(--text-secondary);display:flex;gap:6px;align-items:center">Format <select class="sel" id="xfmt"><option value="gif">GIF</option><option value="apng">APNG</option><option value="webp">WebP</option></select> Background <select class="sel" id="xbg"><option value="">Transparent</option><option value="#000000">Black</option><option value="#ffffff">White</option><option value="#00b140">Green</option></select></label>
+  <label style="font-size:11.5px;color:var(--text-secondary);display:flex;gap:6px;align-items:center">Format <select class="sel" id="xfmt"><option value="gif">GIF</option><option value="apng">APNG</option><option value="webp">WebP</option></select> Background <select class="sel" id="xbg"><option value="">Transparent</option><option value="#000000">Black</option><option value="#ffffff">White</option><option value="#00b140">Green</option></select> Size <select class="sel" id="xsz"><option value="ds">DS screen 256×192</option><option value="fit">Actual sprite size</option></select></label>
   <button class="btn btn-primary btn-sm" id="dlg">Export animation</button></div>
   <div id="xmsg"></div>
-  <p class="foot" style="margin-top:8px">Durations are in 1/60 s ticks. Export is always 256×192; the window shifts automatically so the whole sprite stays inside it (centred if the sprite is larger than the screen). Pixel shifts come from the animation's per-frame translate data (plus rotation/scale when present); untick “Apply pixel shifts” to compare. Per-OAM rotation/scale is not applied. If sprites look wrong, try another palette bank or graphics file from the same archive. For raw sheets that look like scrambled chunks, set Raw layout to “Tiled 8×8” and try different Tiles per row / Tile block values.</p>
+  <p class="foot" style="margin-top:8px">Durations are in 1/60 s ticks. With Size set to “DS screen 256×192”, export is 256×192 and the window shifts automatically so the whole sprite stays inside it (centred if the sprite is larger than the screen). With “Actual sprite size”, export is cropped to a box that fits every frame of the selected animation. Pixel shifts come from the animation's per-frame translate data (plus rotation/scale when present); untick “Apply pixel shifts” to compare. Per-OAM rotation/scale is not applied. If sprites look wrong, try another palette bank or graphics file from the same archive. For raw sheets that look like scrambled chunks, set Raw layout to “Tiled 8×8” and try different Tiles per row / Tile block values.</p>
 </div></div>
 </div>
 
@@ -784,7 +784,7 @@ function makeGif(frames,w,h){
   });
   b.push(0x3b);return new Uint8Array(b);
 }
-// ---------- APNG / WebP encoders (no libraries; 256x192) ----------
+// ---------- APNG / WebP encoders (no libraries) ----------
 let EW=256,EH=192;
 const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(u,s,e){let c=~0;for(let i=s;i<e;i++)c=crcT[(c^u[i])&255]^(c>>>8);return ~c>>>0;}
@@ -825,16 +825,25 @@ async function makeWebp(cvs,ticks){
   const body=cat([Uint8Array.from(T('WEBP')),ck('VP8X',Uint8Array.from([0x12,0,0,0,...le(W-1,3),...le(H-1,3)])),ck('ANIM',Uint8Array.from([0,0,0,0,0,0])),...frames]);
   return cat([Uint8Array.from([...T('RIFF'),...le(body.length,4)]),body]);
 }
-// Export size is always 256x192 (one DS screen). The window sits at the usual origin (128,96) but slides
-// just enough to keep the whole animation's bounding box inside; if the sprite is bigger than the screen it is centred.
+// Export size is chosen with the "Size" dropdown:
+//  - "DS screen 256x192": the window sits at the usual origin (128,96) but slides just enough to keep the whole
+//    animation's bounding box inside; if the sprite is bigger than the screen it is centred.
+//  - "Actual sprite size": a tight box around every frame of the selected animation.
 function fitAxis(def,lo,len,win){ // def: default window start; lo: sprite start; len: sprite length
   if(len>=win)return Math.round(lo+(len-win)/2);
   return Math.max(lo+len-win,Math.min(lo,def));
 }
 function exportDims(){
-  if(!S.cells)return[256,192,0,0];
-  const b=bounds(),sx=fitAxis(CO-128,b.x,b.w,256),sy=fitAxis(CO-96,b.y,b.h,192);
-  return[256,192,sx,sy];
+  const fit=$('xsz').value==='fit';
+  if(!S.cells){
+    if(!fit)return[256,192,0,0];
+    let w=1,h=1;
+    for(const e of S.list){const f=frameImg(e);w=Math.max(w,f.width);h=Math.max(h,f.height);}
+    return[w,h,0,0];
+  }
+  const b=bounds();
+  if(fit)return[b.w,b.h,b.x,b.y]; // tight box around every frame of the animation
+  return[256,192,fitAxis(CO-128,b.x,b.w,256),fitAxis(CO-96,b.y,b.h,192)];
 }
 function outCanvas(e,bg){
   const[W,H,sx,sy]=exportDims();
@@ -842,7 +851,7 @@ function outCanvas(e,bg){
   if(bg){x.fillStyle=bg;x.fillRect(0,0,W,H);}
   const f=frameImg(e);
   if(S.cells)x.drawImage(f,sx,sy,W,H,0,0,W,H);
-  else if(S.crops)x.drawImage(f,(W-f.width)>>1,(H-f.height)>>1);
+  else if(S.crops||$('xsz').value==='fit')x.drawImage(f,(W-f.width)>>1,(H-f.height)>>1);
   else x.drawImage(f,0,0);
   return c;
 }
@@ -921,7 +930,7 @@ openSprite=function(c,i){
   if(t==='NCGR'&&c.ents[next]&&tagOf(c,c.ents[next]).tag==='NCLR'){$('ps').value=next;$('ap').checked=false;}
   loadSprite();
 };
-$('cv').style.margin='auto'; // lets you scroll to the left edge of wide images  
+$('cv').style.margin='auto'; // lets you scroll to the left edge of wide images
 // Custom width box, counted in tiles (1 tile = 8 px)
 const wb=document.createElement('label');
 wb.innerHTML='Custom width (tiles)<input class="inp" type="number" id="cw" min="1" max="256" placeholder="auto" style="width:110px">';
