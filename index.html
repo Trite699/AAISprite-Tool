@@ -945,5 +945,74 @@ $('cw').onchange=()=>{
   if(S.c)loadSprite();
 };
 </script>
+  <script>
+// AAI1 animations, played in the existing Sprite viewer
+(()=>{
+const pick=document.createElement('label');
+pick.innerHTML='AAI1 image<select class="sel" id="a1g"></select>';
+const pickA=document.createElement('label');
+pickA.innerHTML='AAI1 animation<select class="sel" id="a1a"></select>';
+$('ps').parentNode.before(pick,pickA);
+let groups=new Map(),arc=null,doneFor=null;
+function blz(d){const n=d.length,v=dvOf(d),inc=v.getUint32(n-4,true);if(!inc)return d;
+  const hdr=d[n-5],len=v.getUint32(n-8,true)&0xffffff,o=new Uint8Array(n+inc);o.set(d);
+  let s=n-hdr,w=n+inc;const stop=n-len;
+  while(s>stop){let f=d[--s];for(let k=0;k<8&&s>stop;k++,f<<=1){
+    if(f&128){const a=d[--s],b=d[--s];let l=(a>>4)+3;const off=((a&15)<<8|b)+3;while(l--){w--;o[w]=o[w+off];}}
+    else o[--w]=d[--s];}}
+  return o;}
+function parse(b,ptr){const v=dvOf(b.d),u=o=>v.getUint32(o,true),h=o=>v.getUint16(o,true),N=b.d.length;
+  let o=ptr-b.base;const F=[];if(o+32>N)return null;if(u(o)===1)o+=16;
+  for(;o+16<=N&&F.length<200;o+=16){const fp=u(o);if(fp===0xffffffff)break;const dur=u(o+4);let q=fp-b.base;
+    if(q<0||q+4>N||!dur||dur>6000)return null;const P=[];
+    for(;q+8<=N&&u(q)!==0xffffffff;q+=8){const a=h(q),c=h(q+2),t=h(q+4),sh=a>>14;
+      if(sh===3||h(q+6)||P.length>127)return null;const[w,ht]=DIMS[sh][c>>14];let x=c&511,y=a&255;if(x>255)x-=512;if(y>127)y-=256;
+      P.push({x,y,w,h:ht,hf:c>>12&1,vf:c>>13&1,tile:t&1023,pal:t>>12,bpp:a&0x2000?8:4});}
+    F.push({dur,parts:P});}
+  return F.length?F:null;}
+function scan(){
+  if(doneFor===romBytes)return;doneFor=romBytes;groups=new Map();arc=null;
+  const root=stack[0],re=root&&root.ents.find(e=>/romfile\.bin$/i.test(e.name));
+  if(re){const d=getData(root,re),ents=parseArc(d);if(ents)arc=mkContainer('romfile.bin',d,ents);}
+  if(arc){
+    const v=dvOf(romBytes),u=o=>v.getUint32(o,true),fat=u(0x48);
+    const blocks=[{name:'arm9',base:u(0x28),d:romBytes.subarray(u(0x20),u(0x20)+u(0x2c))}];
+    for(let o=u(0x50),end=o+u(0x54);o<end;o+=32){const id=u(o+24);let d=romBytes.subarray(u(fat+id*8),u(fat+id*8+4));
+      if(romBytes[o+31]&1)d=blz(d);blocks.push({name:'overlay '+u(o),base:u(o+4),d});}
+    for(const src of blocks){const dv=dvOf(src.d),r=o=>dv.getUint32(o,true);
+      for(let o=0;o+24<=src.d.length;o+=4){
+        if(r(o+20)!==0xfffffffd||r(o+12))continue;const g=r(o),p=r(o+4),ptr=r(o+8);
+        if(!g||!p||g>arc.ents.length||p>arc.ents.length)continue;
+        const inside=b=>ptr>=b.base&&ptr+32<=b.base+b.d.length;
+        for(const b of inside(src)?[src]:blocks.filter(inside)){const F=parse(b,ptr);if(!F)continue;
+          const key=g+':'+p;if(!groups.has(key))groups.set(key,{g,p,anims:new Map()});groups.get(key).anims.set(b.name+' '+ptr.toString(16),F);}
+      }}
+  }
+  // record IDs are one higher than the file numbers in the ROM browser
+  $('a1g').innerHTML='<option value="">'+(groups.size?'— choose —':'none found')+'</option>'+[...groups].sort((a,b)=>a[1].g-b[1].g).map(([k,x])=>`<option value="${k}">#${x.g-1}, palette #${x.p-1}</option>`).join('');
+  $('a1a').innerHTML='';
+}
+function play(){
+  const G=groups.get($('a1g').value);if(!G)return;
+  const F=G.anims.get($('a1a').value),gi=G.g-1,pi=G.p-1;
+  fillSel(arc,false);$('allf').checked=true;fillSel(arc,false);
+  $('gs').value=gi;$('ps').value=pi;$('ap').checked=false;
+  const bpp=(F.find(f=>f.parts.length)||{parts:[{bpp:8}]}).parts[0].bpp;
+  S.pal=parsePal(getData(arc,arc.ents[pi]));
+  S.gfx={bpp,data:getData(arc,arc.ents[gi]),tb:bpp===4?32:64,tw:0,th:0,lin:false};
+  S.cells={cells:F.map(f=>f.parts),shift:2};S.anim=S.scr=S.crops=S.gseq=null;S.bank=-1;S.fc.clear();
+  if($('sq'))$('sq').style.display='none';
+  S.list=F.map((f,i)=>({cell:i,dur:f.dur}));S.fi=0;S.acc=0;$('scrub').max=F.length-1;$('xmsg').innerHTML='';
+  $('tinfo').textContent=F.length+' frames';showFrame();
+}
+$('a1g').onchange=()=>{const G=groups.get($('a1g').value);if(!G)return;
+  $('a1a').innerHTML=[...G.anims].map(([k,f],i)=>`<option value="${k}">${i+1}: ${f.length} frames (${k})</option>`).join('');play();};
+$('a1a').onchange=play;
+$('t2').onclick=()=>{showTab(2);scan();};
+const open0=openRom;openRom=(f,buf)=>{open0(f,buf);doneFor=null;};
+const view0=showTab;showTab=n=>{view0(n);if(n===2&&stack.length)scan();};
+})();
+</script>
+
 </body>
 </html>
