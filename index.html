@@ -946,6 +946,7 @@ $('cw').onchange=()=>{
 };
 </script>
   <script>
+//<script>
 // AAI1 animations, played in the existing Sprite viewer
 (()=>{
 const pick=document.createElement('label');
@@ -962,7 +963,8 @@ function blz(d){const n=d.length,v=dvOf(d),inc=v.getUint32(n-4,true);if(!inc)ret
     else o[--w]=d[--s];}}
   return o;}
 function parse(b,ptr){const v=dvOf(b.d),u=o=>v.getUint32(o,true),h=o=>v.getUint16(o,true),N=b.d.length;
-  let o=ptr-b.base;const F=[];if(o+32>N)return null;if(u(o)===1)o+=16;
+  let o=ptr-b.base;const F=[];if(o<0||o+32>N)return null;
+  if(u(o)===0||u(o)===1)o+=16; // header word can be 0 or 1
   for(;o+16<=N&&F.length<200;o+=16){const fp=u(o);if(fp===0xffffffff)break;const dur=u(o+4);let q=fp-b.base;
     if(q<0||q+4>N||!dur||dur>6000)return null;const P=[];
     for(;q+8<=N&&u(q)!==0xffffffff;q+=8){const a=h(q),c=h(q+2),t=h(q+4),sh=a>>14;
@@ -970,22 +972,54 @@ function parse(b,ptr){const v=dvOf(b.d),u=o=>v.getUint32(o,true),h=o=>v.getUint1
       P.push({x,y,w,h:ht,hf:c>>12&1,vf:c>>13&1,tile:t&1023,pal:t>>12,bpp:a&0x2000?8:4});}
     F.push({dur,parts:P});}
   return F.length?F:null;}
+// Several overlays share the same addresses. The right one gives a picture that is as smooth
+// across 8x8 tile joins as it is inside tiles; a wrong one has jumps at the joins.
+function seamScore(img,cols,F){
+  const sum=[0,0],num=[0,0];
+  for(const f of F.slice(0,4))for(const P of f.parts){
+    const at=(i,j)=>{const t=P.tile*128+((j>>3)*(P.w>>3)+(i>>3))*(P.bpp===8?64:32)+(j&7)*P.bpp+((i&7)*P.bpp>>3);
+      let v=img[t]|0;if(P.bpp===4)v=i&1?v>>4:v&15;return v&&P.bpp===4?v+P.pal*16:v;};
+    for(let j=0;j<P.h;j++)for(let i=0;i<P.w;i++){
+      const a=at(i,j);
+      for(const[di,dj,c]of[[1,0,i],[0,1,j]]){
+        if(i+di>=P.w||j+dj>=P.h)continue;
+        const b=at(i+di,j+dj);if(!a&&!b)continue;
+        const k=c%8===7?1:0,x=a&&cols[a],y=b&&cols[b];
+        sum[k]+=x&&y?Math.abs(x[0]-y[0])+Math.abs(x[1]-y[1])+Math.abs(x[2]-y[2]):765;num[k]++;
+      }
+    }
+  }
+  return(sum[1]/(num[1]||1))/(sum[0]/(num[0]||1)+1);
+}
 function scan(){
   if(doneFor===romBytes)return;doneFor=romBytes;groups=new Map();arc=null;
   const root=stack[0],re=root&&root.ents.find(e=>/romfile\.bin$/i.test(e.name));
   if(re){const d=getData(root,re),ents=parseArc(d);if(ents)arc=mkContainer('romfile.bin',d,ents);}
   if(arc){
-    const v=dvOf(romBytes),u=o=>v.getUint32(o,true),fat=u(0x48);
+    const v=dvOf(romBytes),u=o=>v.getUint32(o,true),fat=u(0x48),count=arc.ents.length;
     const blocks=[{name:'arm9',base:u(0x28),d:romBytes.subarray(u(0x20),u(0x20)+u(0x2c))}];
     for(let o=u(0x50),end=o+u(0x54);o<end;o+=32){const id=u(o+24);let d=romBytes.subarray(u(fat+id*8),u(fat+id*8+4));
       if(romBytes[o+31]&1)d=blz(d);blocks.push({name:'overlay '+u(o),base:u(o+4),d});}
+    const sizes=new Map(),sizeOf=i=>{if(!sizes.has(i))sizes.set(i,getData(arc,arc.ents[i]).length);return sizes.get(i);};
+    const seen=new Set();
     for(const src of blocks){const dv=dvOf(src.d),r=o=>dv.getUint32(o,true);
-      for(let o=0;o+24<=src.d.length;o+=4){
-        if(r(o+20)!==0xfffffffd||r(o+12))continue;const g=r(o),p=r(o+4),ptr=r(o+8);
-        if(!g||!p||g>arc.ents.length||p>arc.ents.length)continue;
+      for(let o=0;o+16<=src.d.length;o+=4){
+        const g=r(o),p=r(o+4),ptr=r(o+8);
+        if(r(o+12)||!g||!p||g===p||g>count||p>count||ptr<0x2000000||ptr>=0x2400000)continue;
         const inside=b=>ptr>=b.base&&ptr+32<=b.base+b.d.length;
-        for(const b of inside(src)?[src]:blocks.filter(inside)){const F=parse(b,ptr);if(!F)continue;
-          const key=g+':'+p;if(!groups.has(key))groups.set(key,{g,p,anims:new Map()});groups.get(key).anims.set(b.name+' '+ptr.toString(16),F);}
+        const where=inside(src)?[src]:blocks.filter(inside);
+        const id=g+':'+p+':'+ptr+':'+(inside(src)?src.name:'');if(seen.has(id))continue;seen.add(id);
+        const n=sizeOf(p-1);if(n!==32&&n!==512)continue;
+        let found=[];for(const b of where){const F=parse(b,ptr);if(F)found.push({b,F});}
+        if(!found.length)continue;
+        if(found.length>1){
+          const img=getData(arc,arc.ents[g-1]),cols=parsePal(getData(arc,arc.ents[p-1])).cols;
+          for(const c of found)c.s=seamScore(img,cols,c.F);
+          const best=Math.min(...found.map(c=>c.s));found=found.filter(c=>c.s<=best*1.5);
+        }
+        const key=g+':'+p;if(!groups.has(key))groups.set(key,{g,p,anims:new Map(),sigs:new Set()});
+        const G=groups.get(key);
+        for(const{b,F}of found){const sig=JSON.stringify(F);if(G.sigs.has(sig))continue;G.sigs.add(sig);G.anims.set(b.name+' '+ptr.toString(16),F);}
       }}
   }
   // record IDs are one higher than the file numbers in the ROM browser
@@ -1012,7 +1046,7 @@ $('t2').onclick=()=>{showTab(2);scan();};
 const open0=openRom;openRom=(f,buf)=>{open0(f,buf);doneFor=null;};
 const view0=showTab;showTab=n=>{view0(n);if(n===2&&stack.length)scan();};
 })();
-</script>
+  </script>
   <script>
 // Extract a whole ROM folder (e.g. ftc) as a ZIP, with LZ10/LZ11 files decompressed
 (()=>{
