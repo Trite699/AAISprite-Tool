@@ -1127,6 +1127,44 @@ $('xgo').onclick=()=>{
 fill();
 })();
   </script>
+  <script>
+// AAI1 pixel shifts: frame entry = u32 parts, u32 duration, s32 dx, s32 dy
+(()=>{
+const cache=new Map();let rom=null;
+function unblz(d){const n=d.length,v=dvOf(d),inc=v.getUint32(n-4,true);if(!inc)return d;
+  const len=v.getUint32(n-8,true)&0xffffff,o=new Uint8Array(n+inc);o.set(d);
+  let s=n-d[n-5],w=n+inc;const stop=n-len;
+  while(s>stop){let f=d[--s];for(let k=0;k<8&&s>stop;k++,f<<=1){
+    if(f&128){const a=d[--s],b=d[--s];let l=(a>>4)+3;const off=((a&15)<<8|b)+3;while(l--){w--;o[w]=o[w+off];}}
+    else o[--w]=d[--s];}}
+  return o;}
+function block(name){
+  if(rom!==romBytes){rom=romBytes;cache.clear();}
+  if(cache.has(name))return cache.get(name);
+  const v=dvOf(rom),u=o=>v.getUint32(o,true);let r=null;
+  if(name==='arm9')r={base:u(0x28),d:rom.subarray(u(0x20),u(0x20)+u(0x2c))};
+  else for(let o=u(0x50),end=o+u(0x54);o<end;o+=32){
+    if('overlay '+u(o)!==name)continue;
+    const id=u(o+24),d=rom.subarray(u(u(0x48)+id*8),u(u(0x48)+id*8+4));
+    r={base:u(o+4),d:rom[o+31]&1?unblz(d):d};break;}
+  cache.set(name,r);return r;
+}
+const show0=showFrame;
+showFrame=function(){
+  const sel=$('a1a'),m=sel&&/^(arm9|overlay \d+) ([0-9a-f]+)$/.exec(sel.value);
+  // only for a list built by the AAI1 player (no NANR loaded, plain cell entries)
+  if(m&&!S.anim&&S.cells&&S.list.length&&S.list[0].tx===undefined&&S.list[0].cell===0){
+    const b=block(m[1]);
+    if(b){const v=dvOf(b.d);let o=parseInt(m[2],16)-b.base;
+      if(v.getUint32(o,true)<0x2000000)o+=16;
+      for(const e of S.list){if(o+16>b.d.length||v.getUint32(o+4,true)!==e.dur)break;
+        Object.assign(e,{tx:v.getInt32(o+8,true),ty:v.getInt32(o+12,true),rot:0,sx:1,sy:1});o+=16;}
+      S.fc.clear();}
+  }
+  show0();
+};
+})();
+  </script>
 
 </body>
 </html>
