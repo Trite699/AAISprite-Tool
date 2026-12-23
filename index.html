@@ -1013,6 +1013,86 @@ const open0=openRom;openRom=(f,buf)=>{open0(f,buf);doneFor=null;};
 const view0=showTab;showTab=n=>{view0(n);if(n===2&&stack.length)scan();};
 })();
 </script>
+  <script>
+// Extract a whole ROM folder (e.g. ftc) as a ZIP, with LZ10/LZ11 files decompressed
+(()=>{
+const card=document.createElement('div');card.className='card';
+card.innerHTML=`<div class="card-title">Extract folder</div>
+<div class="opts" style="margin:0">
+<label>Folder<select class="sel" id="xdir"></select></label>
+<label class="chk"><input type="checkbox" id="xarc" checked> Also unpack archives</label>
+<button class="btn btn-primary btn-sm" id="xgo">Download ZIP</button></div>
+<div id="xdmsg"></div>`;
+$('p1').prepend(card);
+const say=(t,c='')=>{$('xdmsg').innerHTML=`<div class="status ${c}">${esc(t)}</div>`;};
+
+function fill(){
+  if(!stack.length)return;
+  const dirs=new Set();
+  for(const e of stack[0].ents){
+    const p=e.name.split('/');
+    for(let i=1;i<p.length;i++)dirs.add(p.slice(0,i).join('/'));
+  }
+  const list=[...dirs].sort(),ftc=list.find(d=>/(^|\/)ftc$/i.test(d));
+  $('xdir').innerHTML=list.map(d=>`<option>${esc(d)}</option>`).join('');
+  if(ftc)$('xdir').value=ftc;
+  say(ftc?'Found '+ftc+'/':'No folder named ftc in this ROM. Pick another folder.',ftc?'':'warn');
+}
+const open1=openRom;
+openRom=(f,buf)=>{open1(f,buf);fill();};
+
+// uncompressed (stored) ZIP writer
+function makeZip(files){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0,csize=0;
+  const head=(len,sig)=>{const u=new Uint8Array(len),v=new DataView(u.buffer);v.setUint32(0,sig,true);return[u,v];};
+  for(const f of files){
+    const name=enc.encode(f.name),crc=crc32(f.data,0,f.data.length),n=f.data.length;
+    const[l,lv]=head(30,0x04034b50);
+    lv.setUint16(4,20,true);lv.setUint16(6,0x800,true);lv.setUint16(12,33,true);
+    lv.setUint32(14,crc,true);lv.setUint32(18,n,true);lv.setUint32(22,n,true);lv.setUint16(26,name.length,true);
+    const[c,cv]=head(46,0x02014b50);
+    cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x800,true);cv.setUint16(14,33,true);
+    cv.setUint32(16,crc,true);cv.setUint32(20,n,true);cv.setUint32(24,n,true);cv.setUint16(28,name.length,true);cv.setUint32(42,off,true);
+    parts.push(l,name,f.data);central.push(c,name);
+    off+=30+name.length+n;csize+=46+name.length;
+  }
+  const[end,ev]=head(22,0x06054b50);
+  ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,csize,true);ev.setUint32(16,off,true);
+  return new Blob([...parts,...central,end],{type:'application/zip'});
+}
+
+function collect(dir,unpack){
+  const out=[],stats={lz:0};
+  const add=(cont,e,path,depth)=>{
+    const r=raw(cont,e),z=lz(r),d=z?z.data:r;
+    if(z)stats.lz++;
+    out.push({name:path,data:d});
+    if(!unpack||depth>=3||MAGIC[str(d,0,4)])return;
+    const ents=parseArc(d);if(!ents)return;
+    const sub=mkContainer(path,d,ents);
+    for(const s of ents){tagOf(sub,s);add(sub,s,path+'_files/'+s.name,depth+1);}
+  };
+  const root=stack[0];
+  for(const e of root.ents)if(e.name.startsWith(dir+'/'))add(root,e,e.name,0);
+  return{out,stats};
+}
+
+$('xgo').onclick=()=>{
+  const dir=$('xdir').value;if(!dir)return;
+  $('xgo').disabled=true;say('Extracting…');
+  setTimeout(()=>{ // let the message paint first
+    try{
+      const{out,stats}=collect(dir,$('xarc').checked);
+      if(out.length>65535)throw new Error('Too many files for one ZIP. Untick “Also unpack archives”.');
+      dl(makeZip(out),dir.replace(/\//g,'_')+'.zip');
+      say(`Extracted ${out.length} files (${stats.lz} decompressed).`,'ok');
+    }catch(e){say('Extraction failed: '+e.message,'err');}
+    $('xgo').disabled=false;
+  },30);
+};
+fill();
+})();
+  </script>
 
 </body>
 </html>
