@@ -63,7 +63,7 @@ input[type=range]{width:100%;accent-color:var(--accent);}
 </head>
 <body>
 <div class="wrap">
-<h1>AAI Sprite Tool(mostly 2 for now)</h1>
+<h1>AAI1/2 Sprite Tool</h1>
 <p class="sub">Open an Ace Attorney Investigations 1 or 2 <code>.nds</code> ROM, browse its file system like Tinke, drill into archives, and view Nitro sprites (NCLR / NCGR / NCER / NANR) with animations. Everything runs locally in your browser.</p>
 
 <div class="card">
@@ -1163,6 +1163,13 @@ showFrame=function(){
   }
   show0();
 };
+})();
+// List AAI1 images by their animation-table ID (one higher than the file number)
+(()=>{
+const s=$('a1g');if(!s)return;
+const relabel=()=>{for(const o of s.options){const m=/^(\d+):(\d+)$/.exec(o.value);
+  if(m)o.textContent=`ID ${m[1]} (files #${m[1]-1}, palette #${m[2]-1})`;}};
+new MutationObserver(relabel).observe(s,{childList:true});relabel();
 })();
   </script>
 
