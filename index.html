@@ -1172,6 +1172,47 @@ const relabel=()=>{for(const o of s.options){const m=/^(\d+):(\d+)$/.exec(o.valu
 new MutationObserver(relabel).observe(s,{childList:true});relabel();
 })();
   </script>
+  <script>
+// Keep the bottom flush: crop all frames at the highest bottom edge
+(()=>{
+const lab=document.createElement('label');lab.className='chk';
+lab.innerHTML='<input type="checkbox" id="flush" checked> Keep bottom part flush';
+$('shift').parentNode.after(lab);
+const lowest=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  for(let i=d.length-1;i>=3;i-=4)if(d[i])return((i>>2)/c.width|0)+1;return 0;};
+const on=()=>$('flush').checked&&$('shift').checked&&S.cells&&S.list.some(e=>e.ty);
+const bounds0=bounds;
+bounds=function(){
+  const b=bounds0();if(!on())return b;
+  const ys=S.list.map(e=>lowest(frameImg(e))).filter(y=>y);
+  const bottom=Math.min(...ys);
+  if(ys.length&&bottom>b.y)b.h=Math.min(b.h,bottom-b.y);
+  return b;
+};
+const dims0=exportDims;
+exportDims=function(){
+  const r=dims0();
+  if(on()&&$('xsz').value!=='fit'){const b=bounds();r[3]=b.y+b.h-192;}
+  return r;
+};
+$('flush').onchange=showFrame;
+})();
+  </script>
+  <script>
+// Custom name for exported animations and PNGs
+(()=>{
+const lab=document.createElement('label');
+lab.style.cssText='font-size:11.5px;color:var(--text-secondary);display:flex;gap:6px;align-items:center';
+lab.innerHTML='File name <input class="inp" id="xname" placeholder="auto">';
+$('dlg').before(lab);
+const dl0=dl;
+dl=function(blob,name){
+  const custom=$('xname').value.trim().replace(/[\\\/:*?"<>|]/g,'_');
+  if(custom&&S.c&&name.startsWith(nm()))name=custom+name.slice(nm().length);
+  dl0(blob,name);
+};
+})();
+  </script>
 
 </body>
 </html>
